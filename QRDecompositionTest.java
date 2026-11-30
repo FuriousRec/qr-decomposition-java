@@ -15,6 +15,8 @@ public class QRDecompositionTest {
         testWeightedInputsUnchanged();
         testInvalidWeightsAndWeightedRank();
         testFitsOverdeterminedData();
+        testCancellationInConstantFits();
+        testCancellationInMultipleAndWeightedTargets();
         testLeastSquaresResidualIsOrthogonal();
         testLeastSquaresScaleExtremes();
         testWideLeastSquaresReturnsMinimumNormSolution();
@@ -39,6 +41,45 @@ public class QRDecompositionTest {
         testDependentColumnsAreRejected();
         testFiniteAssertionRejectsNaN();
         System.out.println("All QR regression tests passed.");
+    }
+
+    private static void testCancellationInConstantFits() {
+        double[][] constant = {{1}, {1}, {1}};
+        // Analytically the constant fit is the mean, exactly 1/3 here.
+        // A naive Q^T b sum can return 0, 0.57735 or another rounded answer
+        // depending on the row order, despite the same well-conditioned A.
+        double[][] permutations = {
+                {1e16, 1, -1e16}, {1e16, -1e16, 1},
+                {1, 1e16, -1e16}, {1, -1e16, 1e16},
+                {-1e16, 1e16, 1}, {-1e16, 1, 1e16}
+        };
+        for (double[] observations : permutations) {
+            for (double sign : new double[] {-1, 1}) {
+                double[] signed = new double[3];
+                for (int row = 0; row < signed.length; row++) {
+                    signed[row] = sign * observations[row];
+                }
+                assertVectorClose(new double[] {sign / 3},
+                        QRDecomposition.solveLeastSquares(constant, signed), 1e-14);
+            }
+        }
+    }
+
+    private static void testCancellationInMultipleAndWeightedTargets() {
+        double[][] constant = {{1}, {1}, {1}};
+        double[][] targets = {{1e16, -1e16}, {1, -2}, {-1e16, 1e16}};
+        double[][] expected = {{1.0 / 3, -2.0 / 3}};
+        assertMatrixClose(expected,
+                QRDecomposition.solveLeastSquares(constant, targets));
+        // Equal weights must preserve the compensated ordinary fit for both APIs.
+        for (double weight : new double[] {1e-200, 1, 1e200}) {
+            double[] weights = {weight, weight, weight};
+            assertMatrixClose(expected, QRDecomposition.solveWeightedLeastSquares(
+                    constant, targets, weights));
+            assertVectorClose(new double[] {1.0 / 3},
+                    QRDecomposition.solveWeightedLeastSquares(constant,
+                            new double[] {1e16, 1, -1e16}, weights), 1e-14);
+        }
     }
 
     private static void testQrRebuildsOriginalMatrix() {

@@ -169,6 +169,14 @@ For example, columns with a shared first entry of 1 and separate `1e-8` entries
 below it should fit `[1, 0, 0, 0]` with coefficients near `[1/3, 1/3, 1/3]`;
 the old single pass returned `[1, 0, 0]`.
 
+Projection sums use Neumaier compensated summation to retain small contributions
+when large positive and negative products cancel. This is shared by vector dot
+products and the multi-output `Q^T B` projection. For example, fitting a constant
+to `[1e16, 1, -1e16]` now gives `1/3` instead of about `0.57735`; regressions cover
+all six row orders, both signs, multiple targets and equal weights across scales.
+Compensation improves accumulation but does not recover rounding already lost in
+individual products, prevent overflow, or provide arbitrary precision.
+
 The second pass roughly doubles projection work without changing asymptotic
 complexity. This remains a floating-point educational solver with a relative
 rank cutoff, not a rank-revealing SVD implementation. The norm uses `Math.hypot` to avoid

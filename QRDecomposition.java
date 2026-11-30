@@ -158,11 +158,12 @@ public class QRDecomposition {
                     rightHandSide < rightHandSideCount;
                     rightHandSide++) {
 
-                double value = 0.0;
+                CompensatedSum sum = new CompensatedSum();
                 for (int row = 0; row < rowCount; row++) {
-                    value += decomposition.Q[row][column]
-                            * rightHandSides[row][rightHandSide];
+                    sum.add(decomposition.Q[row][column]
+                            * rightHandSides[row][rightHandSide]);
                 }
+                double value = sum.value();
                 requireFiniteLeastSquaresValue(value);
                 projected[column][rightHandSide] = value;
             }
@@ -536,13 +537,35 @@ public class QRDecomposition {
     }
 
     private static double dotProduct(double[] firstVector, double[] secondVector) {
-        double result = 0.0;
+        CompensatedSum sum = new CompensatedSum();
 
         for (int index = 0; index < firstVector.length; index++) {
-            result += firstVector[index] * secondVector[index];
+            sum.add(firstVector[index] * secondVector[index]);
         }
 
-        return result;
+        return sum.value();
+    }
+
+    // Neumaier summation retains low-order terms when large products cancel.
+    // Unlike a simple running sum, it also handles the next term being larger
+    // than the accumulated value. Product rounding and overflow still apply.
+    private static final class CompensatedSum {
+        private double sum;
+        private double correction;
+
+        void add(double value) {
+            double next = sum + value;
+            if (Math.abs(sum) >= Math.abs(value)) {
+                correction += (sum - next) + value;
+            } else {
+                correction += (value - next) + sum;
+            }
+            sum = next;
+        }
+
+        double value() {
+            return sum + correction;
+        }
     }
 
     // Calculates length without squaring first, avoiding needless overflow/underflow.
