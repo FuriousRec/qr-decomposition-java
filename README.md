@@ -101,6 +101,33 @@ change the minimizer. Square roots are taken before division to avoid premature
 underflow of a weight ratio. Extreme data/weight combinations remain subject to
 `double` precision and the existing rank cutoff.
 
+## Ridge-regularized least squares
+
+Use `solveRidgeLeastSquares` to minimize `||Ax-b||^2 + lambda * ||x||^2`:
+
+```java
+double[][] dependent = {{1, 1}, {2, 2}, {3, 3}};
+double[] target = {1, 2, 3};
+double[] fit = QRDecomposition.solveRidgeLeastSquares(dependent, target, 2.0);
+// [7/15, 7/15]; ordinary least squares rejects these dependent columns.
+```
+
+Both vector and multiple-output overloads are available. The matrix overload
+shares one QR factorization across target columns. Positive `lambda` adds
+`sqrt(lambda) * I` below the design and zero rows below the targets, then calls
+the existing solver. This supports tall, wide and rank-deficient designs without
+forming normal equations. Inputs remain unchanged. Every coefficient is
+penalized, including any intercept column; features are not automatically scaled.
+
+`lambda` must be finite and nonnegative. Zero delegates to ordinary least squares,
+including its full-rank requirements and wide minimum-norm behavior. Positive
+penalties remain subject to the existing numerical rank cutoff and finite-range
+checks: a penalty too small relative to the design can still be rejected.
+Augmentation adds one row per coefficient and uses additional memory quadratic
+in the number of coefficients. Tests check analytical shrinkage, the ridge
+optimality condition, dependent/zero/wide designs, multiple targets, input
+preservation, zero-penalty equivalence and invalid inputs.
+
 ## Moore-Penrose pseudoinverse
 
 Any rectangular full-rank matrix can also be converted into its Moore-Penrose
