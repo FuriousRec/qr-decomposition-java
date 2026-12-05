@@ -225,6 +225,63 @@ public class QRDecomposition {
         return solveLeastSquares(scaleRows(inputMatrix, scales), scaleRows(rightHandSides, scales));
     }
 
+    /**
+     * Minimizes ||Ax-b||^2 + lambda * ||x||^2. Every coefficient is penalized,
+     * including an intercept column if supplied. Zero lambda uses ordinary
+     * least squares with its existing rank requirements.
+     */
+    public static double[] solveRidgeLeastSquares(
+            double[][] inputMatrix, double[] rightHandSide, double lambda) {
+        validateLambda(lambda);
+        if (lambda == 0.0) {
+            return solveLeastSquares(inputMatrix, rightHandSide);
+        }
+        validateMatrix(inputMatrix);
+        validateRightHandSide(rightHandSide, inputMatrix.length);
+        double[][] targets = new double[rightHandSide.length][1];
+        for (int row = 0; row < rightHandSide.length; row++) {
+            targets[row][0] = rightHandSide[row];
+        }
+        double[][] coefficients = solveRidgeLeastSquares(inputMatrix, targets, lambda);
+        double[] result = new double[coefficients.length];
+        for (int row = 0; row < result.length; row++) {
+            result[row] = coefficients[row][0];
+        }
+        return result;
+    }
+
+    /** Solves multiple ridge targets with one augmented QR factorization. */
+    public static double[][] solveRidgeLeastSquares(
+            double[][] inputMatrix, double[][] rightHandSides, double lambda) {
+        validateLambda(lambda);
+        if (lambda == 0.0) {
+            return solveLeastSquares(inputMatrix, rightHandSides);
+        }
+        int columns = validateMatrix(inputMatrix);
+        validateRightHandSides(rightHandSides, inputMatrix.length);
+        int rows = inputMatrix.length;
+        int outputs = rightHandSides[0].length;
+        double[][] augmentedMatrix = new double[rows + columns][columns];
+        double[][] augmentedTargets = new double[rows + columns][outputs];
+        for (int row = 0; row < rows; row++) {
+            System.arraycopy(inputMatrix[row], 0, augmentedMatrix[row], 0, columns);
+            System.arraycopy(rightHandSides[row], 0, augmentedTargets[row], 0, outputs);
+        }
+        // [A; sqrt(lambda) I] x approximates [B; 0]. This encodes the
+        // penalty without forming A^T A, which squares the condition number.
+        double penalty = Math.sqrt(lambda);
+        for (int column = 0; column < columns; column++) {
+            augmentedMatrix[rows + column][column] = penalty;
+        }
+        return solveLeastSquares(augmentedMatrix, augmentedTargets);
+    }
+
+    private static void validateLambda(double lambda) {
+        if (!Double.isFinite(lambda) || lambda < 0.0) {
+            throw new IllegalArgumentException("lambda must be finite and nonnegative.");
+        }
+    }
+
     private static double[] weightScales(double[] weights, int rows) {
         if (weights == null || weights.length != rows) {
             throw new IllegalArgumentException("Provide one weight per matrix row.");

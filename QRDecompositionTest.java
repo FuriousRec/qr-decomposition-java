@@ -14,6 +14,10 @@ public class QRDecompositionTest {
         testWeightedWideMinimumNorm();
         testWeightedInputsUnchanged();
         testInvalidWeightsAndWeightedRank();
+        testRidgeAnalyticalShrinkage();
+        testRidgeRankDeficientAndWideFits();
+        testRidgeMultipleTargetsAndInputPreservation();
+        testRidgeZeroPenaltyAndInvalidInputs();
         testFitsOverdeterminedData();
         testCancellationInConstantFits();
         testCancellationInMultipleAndWeightedTargets();
@@ -41,6 +45,96 @@ public class QRDecompositionTest {
         testDependentColumnsAreRejected();
         testFiniteAssertionRejectsNaN();
         System.out.println("All QR regression tests passed.");
+    }
+
+    private static void testRidgeAnalyticalShrinkage() {
+        double[][] diagonal = {{2, 0}, {0, 3}, {0, 0}};
+        double[] target = {4, 9, 10};
+        // Independent diagonal coordinates: x_j = a_j b_j / (a_j^2 + lambda).
+        for (double lambda : new double[] {0.25, 1, 10, 1e6}) {
+            assertVectorClose(new double[] {8 / (4 + lambda), 27 / (9 + lambda)},
+                    QRDecomposition.solveRidgeLeastSquares(diagonal, target, lambda), 1e-12);
+        }
+        double[][] correlated = {{1, 2}, {3, -1}, {2, 4}, {0, 1}};
+        double[] observations = {4, -2, 5, 1};
+        double lambda = 0.7;
+        double[] fit = QRDecomposition.solveRidgeLeastSquares(correlated, observations, lambda);
+        double[] gradient = {lambda * fit[0], lambda * fit[1]};
+        // Independently check the optimality condition A^T(Ax-b) + lambda*x = 0.
+        for (int row = 0; row < correlated.length; row++) {
+            double residual = correlated[row][0] * fit[0]
+                    + correlated[row][1] * fit[1] - observations[row];
+            for (int column = 0; column < 2; column++) {
+                gradient[column] += correlated[row][column] * residual;
+            }
+        }
+        assertVectorClose(new double[] {0, 0}, gradient, 1e-12);
+    }
+
+    private static void testRidgeRankDeficientAndWideFits() {
+        double[][] dependent = {{1, 1}, {2, 2}, {3, 3}};
+        // By symmetry x1=x2=c, with c=14/(28+lambda).
+        assertVectorClose(new double[] {14.0 / 30, 14.0 / 30},
+                QRDecomposition.solveRidgeLeastSquares(dependent, new double[] {1, 2, 3}, 2), 1e-12);
+        assertVectorClose(new double[] {1.0 / 3, 1.0 / 3, 0},
+                QRDecomposition.solveRidgeLeastSquares(new double[][] {{1, 1, 0}},
+                        new double[] {1}, 1), 1e-12);
+        assertVectorClose(new double[] {0, 0},
+                QRDecomposition.solveRidgeLeastSquares(new double[][] {{0, 0}},
+                        new double[] {5}, 1), 1e-12);
+    }
+
+    private static void testRidgeMultipleTargetsAndInputPreservation() {
+        double[][] matrix = {{1, 1}, {2, 2}, {3, 3}};
+        double[][] targets = {{1, -2}, {2, -4}, {3, -6}};
+        double[][] expected = {{14.0 / 30, -28.0 / 30}, {14.0 / 30, -28.0 / 30}};
+        assertMatrixClose(expected, QRDecomposition.solveRidgeLeastSquares(matrix, targets, 2));
+        assertMatrixClose(new double[][] {{1, 1}, {2, 2}, {3, 3}}, matrix);
+        assertMatrixClose(new double[][] {{1, -2}, {2, -4}, {3, -6}}, targets);
+        double[] vector = {1, 2, 3};
+        QRDecomposition.solveRidgeLeastSquares(matrix, vector, 2);
+        assertVectorClose(new double[] {1, 2, 3}, vector, 0);
+    }
+
+    private static void testRidgeZeroPenaltyAndInvalidInputs() {
+        for (double[][] matrix : new double[][][] {
+                {{1, 0}, {1, 1}, {1, 2}}, {{1, 0, 1}, {0, 1, 1}}}) {
+            double[] vector = matrix.length == 3 ? new double[] {1, 2, 2} : new double[] {1, 2};
+            double[][] targets = new double[vector.length][1];
+            for (int row = 0; row < vector.length; row++) targets[row][0] = vector[row];
+            assertVectorClose(QRDecomposition.solveLeastSquares(matrix, vector),
+                    QRDecomposition.solveRidgeLeastSquares(matrix, vector, 0), 0);
+            assertMatrixClose(QRDecomposition.solveLeastSquares(matrix, targets),
+                    QRDecomposition.solveRidgeLeastSquares(matrix, targets, 0));
+        }
+        for (double lambda : new double[] {-1, Double.NaN, Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY}) {
+            expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                    new double[][] {{1}}, new double[] {1}, lambda));
+            expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                    new double[][] {{1}}, new double[][] {{1}}, lambda));
+        }
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{1, 1}, {2, 2}}, new double[] {1, 2}, 0));
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{1}, {2, 3}}, new double[] {1, 2}, 1));
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{1}}, new double[] {Double.NaN}, 1));
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{1}}, new double[][] {{1}, {2}}, 1));
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{Double.POSITIVE_INFINITY}}, new double[] {1}, 1));
+        expectRidgeRejected(() -> QRDecomposition.solveRidgeLeastSquares(
+                new double[][] {{1}, {2}}, new double[][] {{1}, {2, 3}}, 1));
+    }
+
+    private static void expectRidgeRejected(Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("Invalid ridge input was accepted");
     }
 
     private static void testCancellationInConstantFits() {
