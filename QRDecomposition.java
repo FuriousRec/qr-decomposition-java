@@ -113,13 +113,14 @@ public class QRDecomposition {
         // Solve the upper-triangular system Rx = y by back substitution.
         double[] solution = new double[columnCount];
         for (int row = columnCount - 1; row >= 0; row--) {
-            double remaining = projected[row];
+            CompensatedSum remaining = new CompensatedSum();
+            remaining.add(projected[row]);
 
             for (int column = row + 1; column < columnCount; column++) {
-                remaining -= decomposition.R[row][column] * solution[column];
+                remaining.add(-(decomposition.R[row][column] * solution[column]));
             }
 
-            solution[row] = remaining / decomposition.R[row][row];
+            solution[row] = remaining.value() / decomposition.R[row][row];
             requireFiniteLeastSquaresValue(solution[row]);
         }
 
@@ -178,18 +179,19 @@ public class QRDecomposition {
                 rightHandSide++) {
 
             for (int row = columnCount - 1; row >= 0; row--) {
-                double remaining = projected[row][rightHandSide];
+                CompensatedSum remaining = new CompensatedSum();
+                remaining.add(projected[row][rightHandSide]);
 
                 for (int column = row + 1;
                         column < columnCount;
                         column++) {
 
-                    remaining -= decomposition.R[row][column]
-                            * solution[column][rightHandSide];
+                    remaining.add(-(decomposition.R[row][column]
+                            * solution[column][rightHandSide]));
                 }
 
                 solution[row][rightHandSide] =
-                        remaining / decomposition.R[row][row];
+                        remaining.value() / decomposition.R[row][row];
                 requireFiniteLeastSquaresValue(
                         solution[row][rightHandSide]);
             }
@@ -334,12 +336,13 @@ public class QRDecomposition {
 
         // Solve R^T z = b by forward substitution.
         for (int row = 0; row < rowCount; row++) {
-            double remaining = rightHandSide[row];
+            CompensatedSum remaining = new CompensatedSum();
+            remaining.add(rightHandSide[row]);
             for (int column = 0; column < row; column++) {
-                remaining -= transposeDecomposition.R[column][row]
-                        * triangularSolution[column];
+                remaining.add(-(transposeDecomposition.R[column][row]
+                        * triangularSolution[column]));
             }
-            triangularSolution[row] = remaining
+            triangularSolution[row] = remaining.value()
                     / transposeDecomposition.R[row][row];
             requireFiniteLeastSquaresValue(triangularSolution[row]);
         }
@@ -373,12 +376,13 @@ public class QRDecomposition {
 
             double[] triangularSolution = new double[rowCount];
             for (int row = 0; row < rowCount; row++) {
-                double remaining = rightHandSides[row][rightHandSide];
+                CompensatedSum remaining = new CompensatedSum();
+                remaining.add(rightHandSides[row][rightHandSide]);
                 for (int column = 0; column < row; column++) {
-                    remaining -= transposeDecomposition.R[column][row]
-                            * triangularSolution[column];
+                    remaining.add(-(transposeDecomposition.R[column][row]
+                            * triangularSolution[column]));
                 }
-                triangularSolution[row] = remaining
+                triangularSolution[row] = remaining.value()
                         / transposeDecomposition.R[row][row];
                 requireFiniteLeastSquaresValue(triangularSolution[row]);
             }
@@ -414,15 +418,16 @@ public class QRDecomposition {
         // Solve R * A+ = Q^T by back substitution, one output column at a time.
         for (int outputColumn = 0; outputColumn < rowCount; outputColumn++) {
             for (int row = columnCount - 1; row >= 0; row--) {
-                double remaining = decomposition.Q[outputColumn][row];
+                CompensatedSum remaining = new CompensatedSum();
+                remaining.add(decomposition.Q[outputColumn][row]);
 
                 for (int column = row + 1; column < columnCount; column++) {
-                    remaining -= decomposition.R[row][column]
-                            * result[column][outputColumn];
+                    remaining.add(-(decomposition.R[row][column]
+                            * result[column][outputColumn]));
                 }
 
                 result[row][outputColumn] =
-                        remaining / decomposition.R[row][row];
+                        remaining.value() / decomposition.R[row][row];
                 requireFiniteLeastSquaresValue(result[row][outputColumn]);
             }
         }
@@ -448,14 +453,15 @@ public class QRDecomposition {
 
             double[] triangularSolution = new double[rowCount];
             for (int row = 0; row < rowCount; row++) {
-                double remaining = row == outputColumn ? 1.0 : 0.0;
+                CompensatedSum remaining = new CompensatedSum();
+                remaining.add(row == outputColumn ? 1.0 : 0.0);
 
                 for (int column = 0; column < row; column++) {
-                    remaining -= transposeDecomposition.R[column][row]
-                            * triangularSolution[column];
+                    remaining.add(-(transposeDecomposition.R[column][row]
+                            * triangularSolution[column]));
                 }
 
-                triangularSolution[row] = remaining
+                triangularSolution[row] = remaining.value()
                         / transposeDecomposition.R[row][row];
                 requireFiniteLeastSquaresValue(triangularSolution[row]);
             }
@@ -464,11 +470,8 @@ public class QRDecomposition {
                     outputRow < columnCount;
                     outputRow++) {
 
-                double value = 0.0;
-                for (int column = 0; column < rowCount; column++) {
-                    value += transposeDecomposition.Q[outputRow][column]
-                            * triangularSolution[column];
-                }
+                double value = dotProduct(
+                        transposeDecomposition.Q[outputRow], triangularSolution);
                 requireFiniteLeastSquaresValue(value);
                 result[outputRow][outputColumn] = value;
             }

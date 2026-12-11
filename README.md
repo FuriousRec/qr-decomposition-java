@@ -210,3 +210,11 @@ rank cutoff, not a rank-revealing SVD implementation. The norm uses `Math.hypot`
 overflow and underflow from squaring finite values; a column whose true norm
 exceeds the finite `double` range is rejected with a clear error.
 
+
+Triangular forward and back substitution also use compensated accumulation for
+`b_i - sum(R_ij * x_j)`, including vector/multiple-target solves and both
+pseudoinverse paths. This preserves a unit contribution between cancelling
+`1e16` terms: an exactly represented triangular system that previously returned
+`0` for that coefficient now returns `-1`. Regression cases use analytical
+triangular solutions and check tall and wide paths. The same floating-point
+product-rounding and overflow limitations described above still apply.
