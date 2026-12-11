@@ -8,6 +8,8 @@ public class QRDecompositionTest {
         testNearlyDependentLeastSquaresAndPseudoInverse();
         testScaleExtremesRemainStable();
         testSolvesExactSquareSystem();
+        testTriangularCancellationInSolves();
+        testTriangularCancellationInPseudoInverses();
         testWeightedAnalyticalFit();
         testZeroWeightsAndMultipleTargets();
         testWeightScaleInvariance();
@@ -45,6 +47,68 @@ public class QRDecompositionTest {
         testDependentColumnsAreRejected();
         testFiniteAssertionRejectsNaN();
         System.out.println("All QR regression tests passed.");
+    }
+
+    private static void testTriangularCancellationInSolves() {
+        double[][] upper = {
+                {1, 1, 1, 1}, {0, 1, 0, 0},
+                {0, 0, 1, 0}, {0, 0, 0, 1}
+        };
+        // QR has exactly Q=I here. Only substitution can lose the unit term.
+        for (double sign : new double[] {-1, 1}) {
+            double large = sign * 1e16;
+            assertVectorClose(new double[] {-sign, large, sign, -large},
+                    QRDecomposition.solveLeastSquares(upper,
+                            new double[] {0, large, sign, -large}), 0);
+            double[][] targets = {{0, 0}, {large, -large},
+                    {sign, -sign}, {-large, large}};
+            assertMatrixClose(new double[][] {{-sign, sign}, {large, -large},
+                    {sign, -sign}, {-large, large}},
+                    QRDecomposition.solveLeastSquares(upper, targets));
+
+            // Use a lower-triangular system so forward substitution cancels last.
+            double[][] wide = {
+                    {1, 0, 0, 0, 0}, {0, 1, 0, 0, 0},
+                    {0, 0, 1, 0, 0}, {1, 1, 1, 1, 0}
+            };
+            double[] target = {large, sign, -large, 0};
+            assertVectorClose(new double[] {large, sign, -large, -sign, 0},
+                    QRDecomposition.solveLeastSquares(wide, target), 0);
+            double[][] multi = {{large, -large}, {sign, -sign},
+                    {-large, large}, {0, 0}};
+            assertMatrixClose(new double[][] {{large, -large}, {sign, -sign},
+                    {-large, large}, {-sign, sign}, {0, 0}},
+                    QRDecomposition.solveLeastSquares(wide, multi));
+        }
+    }
+
+    private static void testTriangularCancellationInPseudoInverses() {
+        double[][] upper = {
+                {1, 1, 1, 1, 0, 0}, {0, 1, 0, 0, -1e8, 0},
+                {0, 0, 1, 0, 0, -1}, {0, 0, 0, 1, 1e8, 0},
+                {0, 0, 0, 0, 1, -1e8}, {0, 0, 0, 0, 0, 1}
+        };
+        double[][] inverse = QRDecomposition.pseudoInverse(upper);
+        // Two 1e8 factors generate cancelling 1e16 terms without crossing
+        // the relative rank cutoff of any individual matrix column.
+        assertVectorClose(new double[] {-1, 1e16, 1, -1e16, 1e8, 1},
+                new double[] {inverse[0][5], inverse[1][5], inverse[2][5],
+                        inverse[3][5], inverse[4][5], inverse[5][5]}, 0);
+        double[][] wide = new double[6][7];
+        for (int row = 0; row < 6; row++) {
+            for (int column = 0; column < 6; column++) {
+                wide[row][column] = upper[column][row];
+            }
+        }
+        double[][] wideInverse = QRDecomposition.pseudoInverse(wide);
+        // (U^T)+ is U^-T with a zero row for the unused coordinate.
+        for (int row = 0; row < 6; row++) {
+            for (int column = 0; column < 6; column++) {
+                assertVectorClose(new double[] {inverse[column][row]},
+                        new double[] {wideInverse[row][column]}, 0);
+            }
+        }
+        assertVectorClose(new double[6], wideInverse[6], 0);
     }
 
     private static void testRidgeAnalyticalShrinkage() {
