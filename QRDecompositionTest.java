@@ -14,6 +14,7 @@ public class QRDecompositionTest {
         testZeroWeightsAndMultipleTargets();
         testWeightScaleInvariance();
         testWeightedWideMinimumNorm();
+        testZeroWeightsCanLeaveAnUnderdeterminedFit();
         testWeightedInputsUnchanged();
         testInvalidWeightsAndWeightedRank();
         testRidgeAnalyticalShrinkage();
@@ -417,6 +418,27 @@ public class QRDecompositionTest {
                 matrix, new double[] {1, 2}, new double[] {0.1, 5}), 1e-12);
     }
 
+    private static void testZeroWeightsCanLeaveAnUnderdeterminedFit() {
+        // The two active equations are x+z=1 and y+z=2. Their minimum-norm
+        // solution is [0, 1, 1], regardless of the discarded observations.
+        double[][] design = {{1, 0, 1}, {1, 1, 1}, {0, 1, 1}, {9, 8, 7}};
+        double[] target = {1, 999, 2, -999};
+        double[][] targets = {{1, -2}, {999, 999}, {2, -4}, {-999, 999}};
+        double[] weights = {0.5, 0, 2, -0.0};
+        for (int rows : new int[] {3, 4}) {
+            assertVectorClose(new double[] {0, 1, 1},
+                    QRDecomposition.solveWeightedLeastSquares(java.util.Arrays.copyOf(design, rows),
+                            java.util.Arrays.copyOf(target, rows), java.util.Arrays.copyOf(weights, rows)),
+                    1e-12);
+            assertMatrixClose(new double[][] {{0, 0}, {1, -2}, {1, -2}},
+                    QRDecomposition.solveWeightedLeastSquares(java.util.Arrays.copyOf(design, rows),
+                            java.util.Arrays.copyOf(targets, rows), java.util.Arrays.copyOf(weights, rows)));
+        }
+        assertVectorClose(new double[] {1, 1, 0}, QRDecomposition.solveWeightedLeastSquares(
+                new double[][] {{1, 1, 0}, {0, 0, 1}}, new double[] {2, 999},
+                new double[] {1, 0}), 1e-12);
+    }
+
     private static void testWeightedInputsUnchanged() {
         double[][] matrix = {{1, 0}, {1, 1}, {1, 2}};
         double[] target = {1, 2, 2};
@@ -442,8 +464,8 @@ public class QRDecompositionTest {
                     matrix, new double[][] {{1}, {2}}, invalid));
         }
         expectWeightedRejection(() -> QRDecomposition.solveWeightedLeastSquares(
-                new double[][] {{1, 0}, {0, 1}, {1, 1}}, new double[] {1, 2, 3},
-                new double[] {1, 0, 0}));
+                new double[][] {{1, 0, 0}, {0, 1, 0}, {2, 0, 0}}, new double[] {1, 2, 3},
+                new double[] {1, 0, 1}));
         // Zero weight does not excuse malformed/non-finite input data.
         expectWeightedRejection(() -> QRDecomposition.solveWeightedLeastSquares(
                 new double[][] {{1}, {Double.NaN}}, new double[] {1, 2}, new double[] {1, 0}));
