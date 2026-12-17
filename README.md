@@ -89,10 +89,11 @@ double[] coefficients = QRDecomposition.solveWeightedLeastSquares(
 The method minimizes `sum(weights[i] * residual[i]^2)`. The overload accepting
 a target matrix applies the same row weights to every output column and shares
 one QR factorization. Equal weights reproduce ordinary least squares; zero
-weights ignore observations. Weights must be finite, nonnegative, have one entry
-per row, and include at least one positive value. The weighted matrix must retain
-full rank under the solver's relative tolerance; zeroing too many rows is rejected.
-Wide full-row-rank weighted systems retain minimum-norm solution behavior.
+weights remove observations before factorization. Weights must be finite,
+nonnegative, have one entry per row, and include at least one positive value.
+The remaining scaled rows must have full rank under the solver's relative
+tolerance. If dropping rows leaves a wide, full-row-rank system, the solver
+returns its minimum-norm solution. All input values must still be finite.
 
 Both the design and targets are copied and scaled by square-root weights before
 using the existing QR solver, so normal equations are not formed and input arrays

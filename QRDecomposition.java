@@ -203,7 +203,7 @@ public class QRDecomposition {
     /**
      * Minimizes sum_i weights[i] * (A_i x - b_i)^2 using QR.
      * Weights must be finite and nonnegative, with at least one positive value.
-     * Zero weights ignore observations; the weighted matrix must retain full rank.
+     * Zero weights remove observations before testing the active matrix for full rank.
      * Inputs are not modified. Wide full-row-rank systems return minimum-norm solutions.
      */
     public static double[] solveWeightedLeastSquares(
@@ -211,11 +211,15 @@ public class QRDecomposition {
         validateMatrix(inputMatrix);
         validateRightHandSide(rightHandSide, inputMatrix.length);
         double[] scales = weightScales(weights, inputMatrix.length);
-        double[] weightedTarget = new double[rightHandSide.length];
-        for (int row = 0; row < weightedTarget.length; row++) {
-            weightedTarget[row] = rightHandSide[row] * scales[row];
+        int activeRows = countActiveRows(scales);
+        double[] weightedTarget = new double[activeRows];
+        int destination = 0;
+        for (int row = 0; row < scales.length; row++) {
+            if (scales[row] > 0.0) {
+                weightedTarget[destination++] = rightHandSide[row] * scales[row];
+            }
         }
-        return solveLeastSquares(scaleRows(inputMatrix, scales), weightedTarget);
+        return solveLeastSquares(scaleRows(inputMatrix, scales, activeRows), weightedTarget);
     }
 
     /** Solves multiple weighted targets with the same row weights and one QR factorization. */
@@ -224,7 +228,9 @@ public class QRDecomposition {
         validateMatrix(inputMatrix);
         validateRightHandSides(rightHandSides, inputMatrix.length);
         double[] scales = weightScales(weights, inputMatrix.length);
-        return solveLeastSquares(scaleRows(inputMatrix, scales), scaleRows(rightHandSides, scales));
+        int activeRows = countActiveRows(scales);
+        return solveLeastSquares(scaleRows(inputMatrix, scales, activeRows),
+                scaleRows(rightHandSides, scales, activeRows));
     }
 
     /**
@@ -308,12 +314,23 @@ public class QRDecomposition {
         return scales;
     }
 
-    private static double[][] scaleRows(double[][] matrix, double[] scales) {
-        double[][] result = new double[matrix.length][matrix[0].length];
+    private static int countActiveRows(double[] scales) {
+        int count = 0;
+        for (double scale : scales) {
+            if (scale > 0.0) count++;
+        }
+        return count;
+    }
+
+    private static double[][] scaleRows(double[][] matrix, double[] scales, int activeRows) {
+        double[][] result = new double[activeRows][matrix[0].length];
+        int destination = 0;
         for (int row = 0; row < matrix.length; row++) {
+            if (scales[row] == 0.0) continue;
             for (int column = 0; column < matrix[row].length; column++) {
-                result[row][column] = matrix[row][column] * scales[row];
+                result[destination][column] = matrix[row][column] * scales[row];
             }
+            destination++;
         }
         return result;
     }
