@@ -44,19 +44,16 @@ public class QRDecomposition {
             for (int pass = 0; pass < 2; pass++) {
                 for (int previousColumn = 0; previousColumn < currentColumn; previousColumn++) {
 
-                    // Get a previous column of Q.
-                    double[] previousQColumn = getColumn(Q, previousColumn);
-
                     // Project the already-reduced vector. This is modified Gram-Schmidt:
                     // using the residual improves orthogonality for nearly dependent columns.
-                    double projection = dotProduct(previousQColumn, remainingVector);
+                    double projection = dotColumn(Q, previousColumn, remainingVector);
                     // Accumulate both passes so Q * R still reconstructs the input.
                     R[previousColumn][currentColumn] += projection;
 
                     // Subtract that part from the remaining vector.
                     for (int row = 0; row < rowCount; row++) {
                         remainingVector[row] =
-                                remainingVector[row] - projection * previousQColumn[row];
+                                remainingVector[row] - projection * Q[row][previousColumn];
                     }
                 }
             }
@@ -106,7 +103,7 @@ public class QRDecomposition {
         // y = Q^T b
         for (int column = 0; column < columnCount; column++) {
             projected[column] =
-                    dotProduct(getColumn(decomposition.Q, column), rightHandSide);
+                    dotColumn(decomposition.Q, column, rightHandSide);
             requireFiniteLeastSquaresValue(projected[column]);
         }
 
@@ -611,6 +608,14 @@ public class QRDecomposition {
             }
         }
         return result;
+    }
+
+    private static double dotColumn(double[][] matrix, int column, double[] vector) {
+        CompensatedSum sum = new CompensatedSum();
+        for (int row = 0; row < vector.length; row++) {
+            sum.add(matrix[row][column] * vector[row]);
+        }
+        return sum.value();
     }
 
     private static double dotProduct(double[] firstVector, double[] secondVector) {
