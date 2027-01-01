@@ -2,6 +2,7 @@ public class QRDecompositionTest {
     private static final double TOLERANCE = 1e-9;
 
     public static void main(String[] args) {
+        testRowPermutationInvariance();
         testQrRebuildsOriginalMatrix();
         testIllConditionedMatrixKeepsOrthonormalColumns();
         testNearlyDependentColumnsAreReorthogonalized();
@@ -48,6 +49,79 @@ public class QRDecompositionTest {
         testDependentColumnsAreRejected();
         testFiniteAssertionRejectsNaN();
         System.out.println("All QR regression tests passed.");
+    }
+
+    private static void testRowPermutationInvariance() {
+        java.util.Random random = new java.util.Random(20270101L);
+        for (int[] shape : new int[][] {{6, 3}, {3, 3}, {3, 6}}) {
+            int rows = shape[0];
+            int columns = shape[1];
+            double[][] matrix = new double[rows][columns];
+            double[][] targets = new double[rows][2];
+            double[] target = new double[rows];
+            double[] weights = new double[rows];
+            for (int row = 0; row < rows; row++) {
+                for (int column = 0; column < columns; column++) {
+                    matrix[row][column] = random.nextDouble() * 2 - 1;
+                    if (row == column) matrix[row][column] += 4;
+                }
+                targets[row][0] = target[row] = random.nextDouble() * 4 - 2;
+                targets[row][1] = random.nextDouble() * 4 - 2;
+                weights[row] = row == 0 ? 0 : row + 1;
+            }
+            double[] ordinary = QRDecomposition.solveLeastSquares(matrix, target);
+            double[][] ordinaryMultiple = QRDecomposition.solveLeastSquares(matrix, targets);
+            double[] weighted = QRDecomposition.solveWeightedLeastSquares(matrix, target, weights);
+            double[][] weightedMultiple = QRDecomposition.solveWeightedLeastSquares(matrix, targets, weights);
+            double[] ridge = QRDecomposition.solveRidgeLeastSquares(matrix, target, 2);
+            double[][] ridgeMultiple = QRDecomposition.solveRidgeLeastSquares(matrix, targets, 2);
+            for (int trial = 0; trial < 24; trial++) {
+                int[] order = new int[rows];
+                for (int row = 0; row < rows; row++) order[row] = rows - row - 1;
+                // Always include reversal, then deterministic Fisher-Yates shuffles.
+                if (trial > 0) {
+                    for (int row = rows - 1; row > 0; row--) {
+                        int other = random.nextInt(row + 1);
+                        int saved = order[row];
+                        order[row] = order[other];
+                        order[other] = saved;
+                    }
+                }
+                double[][] reorderedMatrix = permuteRows(matrix, order);
+                double[][] reorderedTargets = permuteRows(targets, order);
+                double[] reorderedTarget = permuteRows(target, order);
+                double[] reorderedWeights = permuteRows(weights, order);
+                try {
+                    assertVectorClose(ordinary, QRDecomposition.solveLeastSquares(
+                            reorderedMatrix, reorderedTarget), TOLERANCE);
+                    assertMatrixClose(ordinaryMultiple, QRDecomposition.solveLeastSquares(
+                            reorderedMatrix, reorderedTargets));
+                    assertVectorClose(weighted, QRDecomposition.solveWeightedLeastSquares(
+                            reorderedMatrix, reorderedTarget, reorderedWeights), TOLERANCE);
+                    assertMatrixClose(weightedMultiple, QRDecomposition.solveWeightedLeastSquares(
+                            reorderedMatrix, reorderedTargets, reorderedWeights));
+                    assertVectorClose(ridge, QRDecomposition.solveRidgeLeastSquares(
+                            reorderedMatrix, reorderedTarget, 2), TOLERANCE);
+                    assertMatrixClose(ridgeMultiple, QRDecomposition.solveRidgeLeastSquares(
+                            reorderedMatrix, reorderedTargets, 2));
+                } catch (AssertionError failure) {
+                    throw new AssertionError("Row permutation changed fit for " + rows + "x"
+                            + columns + ", trial " + trial, failure);
+                }
+            }
+        }
+    }
+
+    private static double[][] permuteRows(double[][] matrix, int[] order) {
+        double[][] result = new double[order.length][];
+        for (int row = 0; row < order.length; row++) result[row] = matrix[order[row]].clone();
+        return result;
+    }
+
+    private static double[] permuteRows(double[] vector, int[] order) {
+        double[] result = new double[order.length];
+        for (int row = 0; row < order.length; row++) result[row] = vector[order[row]];
+        return result;
     }
 
     private static void testTriangularCancellationInSolves() {
