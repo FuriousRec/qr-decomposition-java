@@ -219,3 +219,8 @@ pseudoinverse paths. This preserves a unit contribution between cancelling
 `0` for that coefficient now returns `-1`. Regression cases use analytical
 triangular solutions and check tall and wide paths. The same floating-point
 product-rounding and overflow limitations described above still apply.
+
+Row-permutation regression checks cover tall, square and wide systems with
+ordinary, weighted and ridge fits, for vectors and multiple targets. A fixed seed
+and reversal plus 23 shuffles per shape keep the checks reproducible. Zero-weight
+observations move with their targets, including fits that become underdetermined.
